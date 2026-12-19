@@ -15,6 +15,8 @@ jobs:
         with:
           channel: stable
       - run: flutter pub get
+      - name: Audit dependency security advisories
+        run: python3 scripts/audit_dependencies.py . example
       - name: Format
         run: dart format --output=none --set-exit-if-changed lib test example/lib example/test
       - name: Analyze
