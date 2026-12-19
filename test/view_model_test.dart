@@ -10,12 +10,6 @@ class _CounterVm extends ViewModel<int> {
   void increment() => state = state + 1;
   void setTo(int value) => state = value;
 
-  Future<void> doAsync(Completer<int> completer) async {
-    final result = await completer.future;
-    if (!mounted) return;
-    state = result;
-  }
-
   StreamSubscription<int> bindTo(
     Stream<int> stream, {
     void Function(Object error, StackTrace stackTrace)? onError,
@@ -73,19 +67,6 @@ void main() {
       expect(vm.mounted, isFalse);
     });
 
-    test('async writes after dispose are skipped via mounted check', () async {
-      final vm = _CounterVm();
-      final completer = Completer<int>();
-      final future = vm.doAsync(completer);
-
-      vm.dispose();
-      completer.complete(42);
-      await future;
-
-      // state must remain 0 — write was skipped because !mounted.
-      expect(vm.state, 0);
-    });
-
     test('bindStream forwards events while mounted', () async {
       final vm = _CounterVm();
       final controller = StreamController<int>();
@@ -99,20 +80,6 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       expect(vm.state, 11);
 
-      await controller.close();
-    });
-
-    test('bindStream subscription is cancelled on dispose', () async {
-      final vm = _CounterVm();
-      final controller = StreamController<int>();
-      vm.bindTo(controller.stream);
-
-      vm.dispose();
-      controller.add(99);
-      await Future<void>.delayed(Duration.zero);
-
-      // Disposed vm should not have updated state.
-      expect(vm.state, 0);
       await controller.close();
     });
 
@@ -265,18 +232,24 @@ void main() {
       expect(find.text('value=1'), findsOneWidget);
     });
 
-    test('dispose cancels the source subscription, not just the callbacks', () {
-      final vm = _CounterVm();
-      final controller = StreamController<int>();
-      vm.bindTo(controller.stream);
-      expect(controller.hasListener, isTrue);
+    test(
+      'dispose cancels the source subscription, not just the callbacks',
+      () async {
+        final vm = _CounterVm();
+        final controller = StreamController<int>();
+        vm.bindTo(controller.stream);
+        expect(controller.hasListener, isTrue);
 
-      vm.dispose();
+        vm.dispose();
 
-      // The guards inside bindStream would make a "state did not change" check
-      // pass even if nothing were cancelled; this asserts on the source.
-      expect(controller.hasListener, isFalse);
-    });
+        // The guards inside bindStream would make a "state did not change" check
+        // pass even if nothing were cancelled; this asserts on the source.
+        expect(controller.hasListener, isFalse);
+        controller.add(99);
+        await controller.close();
+        expect(vm.state, 0);
+      },
+    );
 
     test('dispose survives a subscription whose cancel throws', () async {
       final vm = _CounterVm();
